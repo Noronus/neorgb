@@ -32,9 +32,9 @@ Fertige Pakete gibt es unter
 
 | System | Befehl |
 |---|---|
-| Arch, CachyOS | `sudo pacman -U neorgb-0.2.0-1-any.pkg.tar.zst` |
-| Debian 13 | `sudo apt install ./neorgb_0.2.0-1_all.deb` |
-| Fedora 44 | `sudo dnf install ./neorgb-0.2.0-1.fc44.noarch.rpm` |
+| Arch, CachyOS | `sudo pacman -U neorgb-0.2.1-1-any.pkg.tar.zst` |
+| Debian 13 | `sudo apt install ./neorgb_0.2.1-1_all.deb` |
+| Fedora 44 | `sudo dnf install ./neorgb-0.2.1-1.fc44.noarch.rpm` |
 
 Danach einmal:
 

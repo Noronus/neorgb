@@ -1,6 +1,6 @@
 # Maintainer: Noronus <74186111+Noronus@users.noreply.github.com>
 pkgname=neorgb
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="RGB lighting and Corsair AIO / fan control for Linux"
 arch=('any')

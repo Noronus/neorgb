@@ -1,5 +1,5 @@
 Name:           neorgb
-Version:        0.2.0
+Version:        0.2.1
 Release:        1%{?dist}
 Summary:        RGB lighting and Corsair AIO / fan control for Linux
 License:        GPL-3.0-or-later
@@ -61,6 +61,9 @@ install -Dm644 packaging/neorgb-modules.conf %{buildroot}%{_modulesloaddir}/neor
 %{_modulesloaddir}/neorgb.conf
 
 %changelog
+* Wed Nov 11 2026 Noronus <74186111+Noronus@users.noreply.github.com> - 0.2.1-1
+- Mouse wheel scrolls a full step per notch on Wayland
+
 * Wed Nov 11 2026 Noronus <74186111+Noronus@users.noreply.github.com> - 0.2.0-1
 - Mainboard and AMD GPU fans, screen lighting effect, tray icon, WLED
 - English user interface; the language is asked on first start
