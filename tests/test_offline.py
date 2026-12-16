@@ -200,6 +200,28 @@ class EffectsTest(unittest.TestCase):
                 out = e.render(z, {"effect": eff, "colors": ["#ff0000", "#0000ff"]}, 1.23, Sensors(50))
                 self.assertEqual(len(out), 72, eff)
 
+    def test_twinkle_width_spreads_sparkles(self):
+        for kind in ("ring", "linear"):
+            e = EffectEngine()
+            z = Zone("z", "d", "Z", 24, [8, 8, 8], kind)
+            spec = {"effect": "twinkle", "colors": ["#ffffff"], "width": 5, "speed": 50}
+            e.render(z, spec, 0.0)
+            st = e.state["z:tw"]
+            st["leds"] = [0.0] * 24
+            st["leds"][9] = 0.5                     # one sparkle at full brightness, LED 1 of fan 2
+            import neorgb.effects as fx
+            orig, fx.random.random = fx.random.random, lambda: 1.0
+            try:
+                out = e.render(z, spec, 0.0)
+            finally:
+                fx.random.random = orig
+            lit = [i for i in range(24) if out[i * 3] > 0]
+            if kind == "ring":
+                self.assertEqual(lit, [8, 9, 10, 11, 15])   # wraps inside fan 2
+            else:
+                self.assertEqual(lit, [8, 9, 10, 11])        # stops at the end of strip 2
+            self.assertEqual(max(range(24), key=lambda i: out[i * 3]), 9)
+
     def test_each_effect_keeps_its_own_settings(self):
         from neorgb.effects import load_snapshot, patch_spec, snapshot_spec
         s = {"effect": "static", "colors": ["#ff0000"], "speed": 50, "min_brightness": 10}
@@ -254,6 +276,101 @@ class EffectsTest(unittest.TestCase):
         self.assertEqual(len(full), 12)
         e.screen = None
         self.assertEqual(len(e.render(z, spec, 0.0)), 24)   # no capture: stays dark, no crash
+
+    def test_screen_layout_places_leds(self):
+        from neorgb.effects import resolve_screen_layout
+        from neorgb.screen import W, H
+
+        class Shot:   # left half red, right half blue
+            def __init__(self):
+                self.f = bytes(c for y in range(H) for x in range(W) for c in ((255, 0, 0) if x < W // 2 else (0, 0, 255)))
+
+            def frame(self):
+                return self.f
+
+        e = EffectEngine()
+        e.screen = Shot()
+        fans = Zone("fans", "d", "Fans", 16, [8, 8], "ring")
+        strip = Zone("strip", "d", "Strip", 10, [10], "linear")
+        dflt = resolve_screen_layout([fans, strip], {})
+        self.assertEqual(len(dflt["fans"]), 2)
+        self.assertIn("x0", dflt["strip"][0])
+        # fan 1 on the left, fan 2 on the right, strip from right to left
+        lay = resolve_screen_layout([fans, strip], {
+            "fans": [{"x": 0.2, "y": 0.5, "r": 0.1, "rot": 0}, {"x": 0.8, "y": 0.5, "r": 0.1, "rot": 0}],
+            "strip": [{"x0": 0.95, "y0": 0.1, "x1": 0.05, "y1": 0.1}]})
+        spec = {"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout"}
+        for i in range(40):
+            f = e.render(fans, {**spec, "_layout": lay["fans"]}, i * 0.1)
+            s = e.render(strip, {**spec, "_layout": lay["strip"]}, i * 0.1)
+        self.assertGreater(f[0], 200)                 # fan 1 LED 1: red
+        self.assertGreater(f[8 * 3 + 2], 200)         # fan 2 LED 1: blue
+        self.assertGreater(s[2], 200)                 # strip starts right: blue
+        self.assertGreater(s[9 * 3], 200)             # and ends left: red
+        # wrong kind stored (strip item for a fan) falls back to the default
+        bad = resolve_screen_layout([fans], {"fans": [{"x0": 0, "y0": 0, "x1": 1, "y1": 1}]})
+        self.assertIn("x", bad["fans"][0])
+        self.assertEqual(len(e.render(fans, spec, 0.0)), 48)   # no layout given: default, no crash
+
+    def test_keyboard_keys_from_names(self):
+        from neorgb import keyboard as kb
+        names = ["Key: Escape", "Key: Q", "Key: Enter", "Key: #", "Key: \\ (ANSI)", "", "Key: Space"]
+        iso = kb.resolve(names, None, {"layout": "iso"})
+        self.assertEqual(iso["keys"][0][:2], [0, 0])
+        self.assertEqual(iso["keys"][2][3], 2)              # ISO Enter is two rows high
+        self.assertIsNotNone(iso["keys"][3])                # '#' exists on ISO
+        self.assertIsNone(iso["keys"][4])                   # ANSI backslash does not
+        self.assertIsNone(iso["keys"][5])                   # unnamed LED: no spot
+        ansi = kb.resolve(names, None, {"layout": "ansi"})
+        self.assertIsNone(ansi["keys"][3])
+        self.assertEqual(ansi["keys"][2][2], 2.25)
+        fixed = kb.resolve(names, None, {"layout": "iso", "keys": {"5": [3, 0, 1, 1], "6": None}})
+        self.assertEqual(fixed["keys"][5], [3.0, 0.0, 1.0, 1.0])
+        self.assertIsNone(fixed["keys"][6])
+        grid = kb.resolve(["", "", ""], (1, 3, [2, -1, 0]), None)   # no names: OpenRGB's matrix
+        self.assertEqual(grid["layout"], "matrix")
+        self.assertEqual(grid["keys"][2][:2], [0.0, 0.0])
+        self.assertEqual(grid["keys"][0][:2], [2.0, 0.0])
+        self.assertIsNone(grid["keys"][1])
+
+    def test_keyboard_on_screen(self):
+        from neorgb import keyboard as kb
+        from neorgb.effects import resolve_screen_layout
+        from neorgb.screen import W, H
+
+        class Shot:   # left half red, right half blue
+            def __init__(self):
+                self.f = bytes(c for y in range(H) for x in range(W) for c in ((255, 0, 0) if x < W // 2 else (0, 0, 255)))
+
+            def frame(self):
+                return self.f
+
+        z = Zone("k", "d", "KB", 3, [3], "matrix", names=["Key: Escape", "Key: Number Pad +", ""])
+        km = kb.resolve(z.names, None, {"layout": "iso"})
+        z.keys, z.kbsize = km["keys"], tuple(km["size"])
+        lay = resolve_screen_layout([z], {})
+        self.assertIn("w", lay["k"][0])
+        e = EffectEngine()
+        e.screen = Shot()
+        spec = {"effect": "screen", "speed": 100, "saturation": 0, "screen_area": "layout", "_layout": [{"x": 0.5, "y": 0.5, "w": 0.9}]}
+        for i in range(40):
+            out = e.render(z, spec, i * 0.1)
+        self.assertGreater(out[0], 200)        # Escape on the left: red
+        self.assertGreater(out[5], 200)        # number pad on the right: blue
+        # stretched to the full screen height: still left red, right blue
+        spec["_layout"] = [{"x": 0.5, "y": 0.5, "w": 0.9, "h": 1.0}]
+        for i in range(40):
+            out = e.render(z, spec, i * 0.1)
+        self.assertGreater(out[0], 200)
+        self.assertGreater(out[5], 200)
+        rb = e.render(z, {"effect": "rainbow", "speed": 0}, 0.0)
+        self.assertEqual(len(rb), 9)
+
+    def test_wled_split_by_address(self):
+        from neorgb.devices.wled import split_lengths
+        self.assertEqual(split_lengths([45, 90], 120), [45, 45, 30])
+        self.assertEqual(split_lengths([0, 300, 45, 45], 120), [45, 75])   # out of range and doubles ignored
+        self.assertEqual(split_lengths([], 10), [10])
 
 
 class HwmonFanTest(unittest.TestCase):
@@ -381,6 +498,79 @@ class I18nTest(unittest.TestCase):
         self.assertEqual(translate("Kanal 2 gibt es nicht", "en"), "There is no channel 2")
         self.assertEqual(translate("Mein Lüfter", "en"), "Mein Lüfter")      # names the user typed stay
         self.assertEqual(translate("Lüfter 3", "de"), "Lüfter 3")
+
+
+class HomeAssistantFlashTest(unittest.TestCase):
+    def test_long_bright_stretch_does_not_keep_the_light_on(self):
+        from neorgb.homeassistant import MAX_FLASH, SpikeDetector
+        d = SpikeDetector(54, 10)
+        seq = [0.38] * 20 + [0.6] * 80 + [0.38] * 20     # 4 s of beams all over the stage
+        on = [d.step(v, i * 0.05) for i, v in enumerate(seq)]
+        self.assertLessEqual(sum(on) * 0.05, MAX_FLASH + 0.1)
+        self.assertLessEqual(sum(a and not b for a, b in zip(on[1:], on)), 1)   # one flash at most
+
+    def test_slow_fade_up_does_not_flash(self):
+        from neorgb.homeassistant import SpikeDetector
+        d = SpikeDetector(54, 10)
+        seq = [0.2 + 0.5 * i / 60 for i in range(60)] + [0.7] * 40   # 3 s fade to bright
+        self.assertFalse(any(d.step(v, i * 0.05) for i, v in enumerate(seq)))
+
+    def test_peaks_on_a_bright_stage_flash(self):
+        from neorgb.homeassistant import SpikeDetector
+        d = SpikeDetector(54, 10)
+        seq = ([0.45] * 15 + [0.85] * 2) * 4
+        out = "".join("#" if d.step(v, i * 0.05) else "." for i, v in enumerate(seq))
+        self.assertEqual(out.count(".#"), 4)
+
+    def test_strobe_flashes_in_the_dark(self):
+        from neorgb.homeassistant import SpikeDetector
+        d = SpikeDetector(54, 10)
+        seq = ([0.05] * 20 + [0.8] * 2 + [0.05] * 4) * 3
+        out = "".join("#" if d.step(v, i * 0.05) else "." for i, v in enumerate(seq))
+        self.assertEqual(out.count(".#"), 3)      # three strobes, three flashes
+        self.assertNotIn("#" * 6, out)
+
+    def test_rate_limit(self):
+        from neorgb.homeassistant import SpikeDetector
+        d = SpikeDetector(54, 2)                  # 2 flashes/s -> 0.25 s between switches
+        seq = [0.05, 0.9] * 40                    # flicker every frame
+        states = [d.step(v, i * 0.05) for i, v in enumerate(seq)]
+        changes = sum(a != b for a, b in zip(states, states[1:]))
+        self.assertLessEqual(changes, 4 * 2 * 2 + 1)    # 4 s, 2 flashes/s, on+off each
+        self.assertGreater(changes, 8)
+
+    def test_highlight_ignores_dark_crowd(self):
+        from neorgb.homeassistant import highlight
+        from neorgb.screen import W, H
+        top = bytes([200, 230, 250]) * (W * H // 3)
+        crowd = bytes([5, 5, 8]) * (W * H - W * H // 3)
+        self.assertGreater(highlight(top + crowd), 0.8)
+
+    def test_switches_and_restores(self):
+        import threading, types
+        from neorgb.homeassistant import HAFlash
+        calls = []
+        class FakeClient:
+            def state(self, e): return {"state": "on" if e.endswith("2") else "off"}
+            def switch(self, ents, on): calls.append((tuple(ents), on))
+            def close(self): pass
+        cfg = {"homeassistant": {"enabled": True, "url": "http://x", "token": "t",
+                                 "entities": ["switch.l1", "switch.l2"], "threshold": 54, "max_rate": 10}}
+        frames = iter([bytes([5, 5, 5]) * 2304] * 5 + [bytes([250, 250, 250]) * 2304] * 10000)
+        screen = types.SimpleNamespace(frame=lambda: next(frames), error="")
+        d = types.SimpleNamespace(cfg=types.SimpleNamespace(snapshot=lambda: cfg),
+                                  engine=types.SimpleNamespace(screen=screen))
+        f = HAFlash(d)
+        f._client = lambda c: f.__dict__.setdefault("client", FakeClient()) or f.client
+        f.client = FakeClient()
+        f.start()
+        for _ in range(100):
+            if (("switch.l1", "switch.l2"), True) in calls:
+                break
+            threading.Event().wait(0.02)
+        f.close()
+        self.assertIn((("switch.l1", "switch.l2"), True), calls)
+        self.assertEqual(calls[-2:], [(("switch.l2",), True), (("switch.l1",), False)])
 
 
 if __name__ == "__main__":

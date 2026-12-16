@@ -38,7 +38,7 @@ roots = engine.rootObjects()
 if roots:
     win = roots[0]
     tray = A.Tray(app, backend, win, app.windowIcon())
-    pages = iter(range(5))
+    pages = iter(range(7))
 
     def next_page():
         try:
@@ -62,4 +62,4 @@ for p in qml:
 if not roots or qml:
     print("FEHLER: Oberfläche lädt nicht sauber")
     sys.exit(1)
-print("OK: alle 5 Seiten geladen, Wechsel auf Englisch geht")
+print("OK: alle 7 Seiten geladen, Wechsel auf Englisch geht")

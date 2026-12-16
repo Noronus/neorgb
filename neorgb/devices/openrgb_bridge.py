@@ -30,6 +30,7 @@ PROTO = 4
 PKT_COUNT, PKT_DATA, PKT_VERSION, PKT_NAME = 0, 1, 40, 50
 PKT_LIST_UPDATED = 100
 PKT_UPDATELEDS, PKT_CUSTOMMODE, PKT_RESIZE = 1050, 1100, 1000
+ZONE_MATRIX = 2
 
 OWN_DETECTORS_OFF = [
     "Corsair Commander Core", "Corsair Commander Core XT", "Corsair Commander Pro",
@@ -87,8 +88,11 @@ def parse_controller(data: bytes) -> dict:
     c["modes"] = modes
     zones = []
     for _ in range(r.u16()):
-        z = {"name": r.s(), "type": r.i32(), "min": r.u32(), "max": r.u32(), "count": r.u32()}
-        r.skip(r.u16())              # matrix map
+        z = {"name": r.s(), "type": r.i32(), "min": r.u32(), "max": r.u32(), "count": r.u32(), "matrix": None}
+        if r.u16():                  # matrix map: height, width, LED index per cell (0xFFFFFFFF = none)
+            h, w = r.u32(), r.u32()
+            cells = [r.u32() for _ in range(h * w)]
+            z["matrix"] = (h, w, [-1 if v == 0xFFFFFFFF else v for v in cells])
         segs = []
         for _ in range(r.u16()):     # v4 segments
             segs.append({"name": r.s(), "type": r.i32(), "start": r.u32(), "count": r.u32()})
@@ -96,6 +100,10 @@ def parse_controller(data: bytes) -> dict:
         zones.append(z)
     c["zones"] = zones
     c["leds"] = r.u16()
+    c["led_names"] = []
+    for _ in range(c["leds"]):
+        c["led_names"].append(r.s())
+        r.u32()                      # value
     return c
 
 
@@ -337,14 +345,20 @@ class OpenRGBBridge(threading.Thread):
                 self.sdk.custom_mode(c["idx"])
             if not c["direct"]:
                 continue
+            start = 0
             for zi, z in enumerate(c["zones"]):
+                names = c["led_names"][start:start + z["count"]]
+                start += z["count"]
                 if z["count"] <= 0:
                     continue
                 segs = [s["count"] for s in z["segments"]] if z["segments"] else [z["count"]]
                 kind = "single" if z["count"] == 1 else "linear"
+                if z["type"] == ZONE_MATRIX and z["count"] > 1:
+                    kind, segs = "matrix", [z["count"]]
                 active = [x for x in c["zones"] if x["count"] > 0]
                 zname = c["label"] if len(active) == 1 else f"{c['label']} · {z['name']}"
-                zones.append(Zone(f"{c['key']}/z{zi}", c["key"], zname, z["count"], segs, kind))
+                zones.append(Zone(f"{c['key']}/z{zi}", c["key"], zname, z["count"], segs, kind,
+                                  names=names, matrix=z["matrix"]))
         self.ctrls = ctrls
         self._zones = zones
         self._reload = False

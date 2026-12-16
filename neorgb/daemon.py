@@ -20,11 +20,13 @@ import threading
 import time
 from pathlib import Path
 
+from . import keyboard as kbmod
 from .config import CONFIG_DIR, Config
-from .screen import ScreenCapture
+from .screen import H as SCREEN_H, W as SCREEN_W, ScreenCapture
 from .devices.hwmon_fans import HwmonFans
 from .devices.wled import WLEDBridge
-from .effects import EFFECTS, EffectEngine, Zone, load_snapshot, patch_spec, snapshot_spec
+from .homeassistant import HAFlash
+from .effects import EFFECTS, EffectEngine, Zone, load_snapshot, patch_spec, resolve_screen_layout, snapshot_spec
 from .fancontrol import CRITICAL_LIQUID, DEFAULT_CURVES, FAILSAFE_DUTY, FanController, interpolate
 from .hidraw import HidError, HidInfo, enumerate_hidraw
 from .sensors import Sensors
@@ -394,7 +396,8 @@ class Daemon:
         self.fanctl = FanController()
         self.workers: dict[str, Worker] = {}
         self.wlock = threading.RLock()
-        self.identify: dict[str, float] = {}
+        self.identify: dict[str, tuple[float, list[int] | None]] = {}   # zone -> (until, LEDs or whole zone)
+        self._keymaps: dict[str, tuple] = {}
         self.preview: dict[str, bytes] = {}
         self.stop_evt = threading.Event()
         self.started = time.time()
@@ -402,6 +405,7 @@ class Daemon:
         self.extra_sources: list = []   # OpenRGB bridge etc.
         self.wled = WLEDBridge(self)
         self.hwfans = HwmonFans(self)
+        self.ha = HAFlash(self)
 
     # ------------------------------------------------------------ helpers
     def device_cfg(self, key: str) -> dict:
@@ -412,7 +416,20 @@ class Daemon:
             zones = [z for w in self.workers.values() if w.status == "ok" for z in w.zones]
         for src in self.extra_sources:
             zones += src.zones()
+        for z in zones:
+            if z.kind == "matrix":
+                km = self.keymap(z)
+                z.keys, z.kbsize = km["keys"], tuple(km["size"])
         return zones
+
+    def keymap(self, z: Zone) -> dict:
+        """Key positions of a keyboard zone (cached until names or settings change)."""
+        cfg = self.cfg.data["lighting"].get("keymaps", {}).get(z.id) or {}
+        sig = json.dumps([z.names, z.matrix, cfg], sort_keys=True)
+        hit = self._keymaps.get(z.id)
+        if not hit or hit[0] != sig:
+            hit = self._keymaps[z.id] = (sig, kbmod.resolve(z.names, z.matrix, cfg))
+        return hit[1]
 
     def all_fans(self) -> list[dict]:
         with self.wlock:
@@ -513,12 +530,28 @@ class Daemon:
             t = time.monotonic() - t0
             frames: dict[str, dict[str, bytes]] = {}
             now = time.monotonic()
-            for z in self.all_zones():
+            zones = self.all_zones()
+            layout = None
+            for z in zones:
                 spec = dict(self.zone_spec(z.id, lighting))
+                if spec.get("effect") == "screen" and spec.get("screen_area") == "layout":
+                    if layout is None:
+                        layout = resolve_screen_layout(zones, lighting.get("screen_layout") or {})
+                    spec["_layout"] = layout.get(z.id)
                 spec["brightness"] = float(spec.get("brightness", 100)) * master
                 spec["min_brightness"] = max(float(spec.get("min_brightness", 0) or 0),
                                              float(self.device_cfg(z.device).get("min_brightness", 0) or 0))
-                until = self.identify.get(z.id)
+                until, sel = self.identify.get(z.id, (0.0, None))
+                if until and until > now and sel is not None:
+                    # single LEDs (keyboard wizard, WLED segments): those white, the rest off
+                    buf = bytearray(z.leds * 3)
+                    for i in sel:
+                        if 0 <= i < z.leds:
+                            buf[i * 3:i * 3 + 3] = b"\xff\xff\xff"
+                    data = bytes(buf)
+                    self.preview[z.id] = data
+                    frames.setdefault(z.device, {})[z.id] = data
+                    continue
                 if until and until > now:
                     on = int((until - now) * 4) % 2 == 0
                     spec = {"effect": "static", "colors": ["#ffffff" if on else "#000000"], "brightness": 100}
@@ -538,7 +571,11 @@ class Daemon:
     def screen_state(self) -> dict:
         sc = self.engine.screen
         running = bool(sc.thread and sc.thread.is_alive())
-        return {"running": running, "live": sc._frame is not None, "error": sc.error}
+        with sc.lock:
+            frame = sc._frame
+        # small picture of the screen for the layout editor (64x36 RGB, once per state poll)
+        return {"running": running, "live": frame is not None, "error": sc.error,
+                "thumb": frame.hex() if frame else "", "w": SCREEN_W, "h": SCREEN_H}
 
     # ---------------------------------------------------------------- fans
     def fan_cfg(self, f: dict) -> dict:
@@ -613,6 +650,7 @@ class Daemon:
         self.extra_sources.append(self.wled)
         self.hwfans.start()
         self.extra_sources.append(self.hwfans)
+        self.ha.start()
         self.scan()
         threading.Thread(target=self.render_loop, daemon=True, name="render").start()
         last = time.monotonic()
@@ -644,6 +682,7 @@ class Daemon:
         finally:
             log.info("stopping, handing devices back to hardware mode")
             ipc.shutdown()
+            self.ha.close()          # lights back to how they were
             self.engine.screen.stop()
             with self.wlock:
                 ws = list(self.workers.values())
@@ -675,6 +714,8 @@ class Daemon:
         c = self.cfg
         if method == "state":
             snap = c.snapshot()
+            ha = snap.get("homeassistant", {})
+            ha["has_token"] = bool(ha.pop("token", ""))   # the token stays in the daemon
             with self.wlock:
                 devs = [w.describe() for w in self.workers.values()]
                 extra = {}
@@ -703,13 +744,19 @@ class Daemon:
                              "failsafe": st.failsafe if st else False, "why": self.failsafe_text(st),
                              "cfg": snap["cooling"]["channels"].get(f["id"]) or f.get("default_cfg") or default_fan_cfg(f["pump"]),
                              "managed": snap["devices"].get(f["id"].rsplit("/", 1)[0], {}).get("fan_control") is not False})
+            all_z = self.all_zones()
             zones = [{"id": z.id, "device": z.device, "name": z.name, "leds": z.leds, "segments": z.segs(),
-                      "kind": z.kind, "cfg": snap["lighting"]["zones"].get(z.id, {"follow": True})}
-                     for z in self.all_zones()]
+                      "kind": z.kind, "cfg": snap["lighting"]["zones"].get(z.id, {"follow": True}),
+                      **({"keys": z.keys, "kbsize": list(z.kbsize), "names": z.names,
+                          "layout": self.keymap(z)["layout"]} if z.kind == "matrix" else {})}
+                     for z in all_z]
             return {"devices": devs, "fans": fans, "zones": zones, "sensors": self.sensors.listing(),
                     "config": snap, "effects": EFFECTS, "effect_order": list(EFFECTS),
-                    "screen": self.screen_state(), "active_profile": active_profile(snap["lighting"]), "presets": lnmod.PRESETS,
-                    "hw_effects": list(lnmod.HW_EFFECTS) + ["off", "auto"], "uptime": time.time() - self.started}
+                    "screen": self.screen_state(), "kb_layouts": kbmod.LAYOUT_NAMES,
+                    "screen_layout": resolve_screen_layout(all_z, snap["lighting"].get("screen_layout") or {}),
+                    "active_profile": active_profile(snap["lighting"]), "presets": lnmod.PRESETS,
+                    "hw_effects": list(lnmod.HW_EFFECTS) + ["off", "auto"], "uptime": time.time() - self.started,
+                    "ha": self.ha.describe()}
         if method == "frame":
             want = p.get("zones")
             return {zid: data.hex() for zid, data in self.preview.items() if not want or zid in want}
@@ -776,6 +823,18 @@ class Daemon:
                     del saved[int(p["index"])]
             self.changed()
             return True
+        if method == "set_screen_layout":
+            # {zone_id: [item per segment]}; merged, so zones that are offline keep their place
+            keys = {"x", "y", "r", "rot", "x0", "y0", "x1", "y1", "w", "h"}
+            with c.lock:
+                lay = c.data["lighting"].setdefault("screen_layout", {})
+                for zid in p.get("reset") or []:      # back to the default grid
+                    lay.pop(str(zid), None)
+                for zid, items in (p.get("layout") or {}).items():
+                    lay[str(zid)] = [{k: round(float(v), 4) for k, v in it.items() if k in keys}
+                                     for it in items if isinstance(it, dict)]
+            self.changed()
+            return True
         if method == "set_brightness":
             with c.lock:
                 c.data["lighting"]["brightness"] = max(0, min(100, float(p["value"])))
@@ -802,7 +861,27 @@ class Daemon:
                 w.stop_test()
             return True
         if method == "identify":
-            self.identify[p["zone"]] = time.monotonic() + float(p.get("seconds", 4))
+            leds = p.get("leds")
+            if leds is not None and not leds:          # empty list: stop
+                self.identify.pop(p["zone"], None)
+                return True
+            self.identify[p["zone"]] = (time.monotonic() + float(p.get("seconds", 4)),
+                                        [int(i) for i in leds] if leds is not None else None)
+            return True
+        if method == "set_keymap":
+            # {zone, layout?, keys?: {led: [x,y,w,h] | null}, reset?}
+            with c.lock:
+                km = c.data["lighting"].setdefault("keymaps", {})
+                z = {} if p.get("reset") else km.setdefault(p["zone"], {})
+                if "layout" in p:
+                    if p["layout"] not in kbmod.LAYOUT_NAMES:
+                        raise ValueError("unbekanntes Layout")
+                    z["layout"] = p["layout"]
+                    z.pop("keys", None)                 # corrections belong to one layout
+                for idx, pos in (p.get("keys") or {}).items():
+                    z.setdefault("keys", {})[str(int(idx))] = [round(float(v), 3) for v in pos][:4] if pos else None
+                km[p["zone"]] = z
+            self.changed()
             return True
         if method == "set_fan":
             with c.lock:
@@ -856,6 +935,8 @@ class Daemon:
                     d.setdefault("ports", {}).update({str(k): v for k, v in p["ports"].items()})
                 if "min_brightness" in p:
                     d["min_brightness"] = max(0, min(100, float(p["min_brightness"])))
+                if "split" in p:                # WLED: first LED address of each own segment
+                    d["split"] = sorted({int(v) for v in p["split"] or [] if int(v) > 0})
             self.changed()
             if "disabled" in p:
                 for src in self.extra_sources:
@@ -924,6 +1005,36 @@ class Daemon:
             self.changed()
             self.wled.reload()
             return True
+        if method == "set_homeassistant":
+            from .homeassistant import parse_entities
+            with c.lock:
+                h = c.data["homeassistant"]
+                for k in ("url", "token"):
+                    if k in p and (k != "token" or str(p[k]).strip()):
+                        h[k] = str(p[k]).strip()
+                if "entities" in p:
+                    h["entities"] = parse_entities(p["entities"])
+                if "enabled" in p:
+                    h["enabled"] = bool(p["enabled"])
+                if "threshold" in p:
+                    h["threshold"] = max(5, min(100, float(p["threshold"])))
+                if "max_rate" in p:
+                    h["max_rate"] = max(1, min(20, float(p["max_rate"])))
+            self.changed()
+            if any(k in p for k in ("url", "token", "entities")):
+                self.ha.reload()
+            self.ha.kick.set()
+            return True
+        if method == "test_homeassistant":
+            from .homeassistant import test_connection
+            h = c.snapshot()["homeassistant"]
+            try:
+                res = test_connection(p.get("url") or h["url"], p.get("token") or h["token"],
+                                      p.get("entities") or h["entities"])
+            except Exception as e:  # noqa: BLE001  (shown on the settings page)
+                res = {"ok": False, "error": str(e) or type(e).__name__}
+            self.ha.test_result = res
+            return res
         if method == "quit":   # used by the app when neorgbd does not run under systemd
             self.stop_evt.set()
             return True

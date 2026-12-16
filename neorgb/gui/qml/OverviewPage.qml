@@ -124,7 +124,8 @@ Flickable {
                             spacing: 6
                             width: modelData.kind === "ring" ? 120 : 260
                             Text { text: qsTr(modelData.name); color: Theme.muted; font.pixelSize: 12 }
-                            LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds }
+                            LedPreview { width: parent.width; hex: win.frame[modelData.id] || ""; kind: modelData.kind; segments: modelData.segments; leds: modelData.leds
+                                    keys: modelData.keys || null; kbsize: modelData.kbsize || [1, 1] }
                         }
                     }
                 }

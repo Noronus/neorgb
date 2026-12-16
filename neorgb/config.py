@@ -31,6 +31,9 @@ DEFAULTS = {
     "devices": {},
     "openrgb": {"enabled": True, "host": "127.0.0.1", "port": 6744, "spawn": True},
     "wled": {"devices": []},          # [{"host": "10.0.5.120", "key": "wled:<mac>", "name": "WLED"}]
+    # room lights that flash with bright moments on the screen
+    "homeassistant": {"url": "", "token": "", "entities": [], "enabled": False,
+                      "threshold": 54, "max_rate": 10},
 }
 
 
@@ -78,6 +81,7 @@ class Config:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(text)
+        os.chmod(tmp, 0o600)          # holds the Home Assistant token
         os.replace(tmp, self.path)
 
     def mark(self) -> None:

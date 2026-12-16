@@ -72,6 +72,13 @@ def ddp_packets(rgb: bytes, seq: int) -> list[bytes]:
     return out
 
 
+def split_lengths(starts, leds: int) -> list[int]:
+    """Segment lengths from the first LED address of each segment (0 is always a start)."""
+    cuts = sorted({int(s) for s in starts if 0 < int(s) < leds})
+    edges = [0] + cuts + [leds]
+    return [b - a for a, b in zip(edges, edges[1:])] or [leds]
+
+
 class _Dev:
     def __init__(self, entry: dict):
         self.host = normalize_host(entry["host"])
@@ -102,11 +109,16 @@ class WLEDBridge(threading.Thread):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     # ---- interface used by the daemon
+    def segments(self, dv: _Dev) -> list[int]:
+        """Our own split by LED address if the user set one, else WLED's segments."""
+        split = self.d.device_cfg(dv.key).get("split")
+        return split_lengths(split, dv.leds) if split else (dv.segs or [dv.leds])
+
     def zones(self) -> list[Zone]:
         out = []
         for dv in list(self.devs.values()):
             if dv.status == "ok" and dv.leds:
-                out.append(Zone(f"{dv.key}/z0", dv.key, dv.name, dv.leds, dv.segs or [dv.leds], "linear"))
+                out.append(Zone(f"{dv.key}/z0", dv.key, dv.name, dv.leds, self.segments(dv), "linear"))
         return out
 
     def submit(self, frames: dict) -> None:
@@ -119,7 +131,9 @@ class WLEDBridge(threading.Thread):
         for dv in list(self.devs.values()):
             out.append({"key": dv.key, "kind": "wled", "name": dv.name, "label": "", "firmware": dv.firmware,
                         "status": dv.status, "error": dv.error, "path": f"http://{dv.host}", "host": dv.host,
-                        "leds": dv.leds, "zones": [f"{dv.key}/z0"] if dv.status == "ok" else [], "fans": []})
+                        "leds": dv.leds, "zones": [f"{dv.key}/z0"] if dv.status == "ok" else [], "fans": [],
+                        "segs": self.segments(dv) if dv.leds else [], "wled_segs": dv.segs,
+                        "split": self.d.device_cfg(dv.key).get("split") or []})
         return out
 
     def reload(self) -> None:

@@ -77,6 +77,10 @@ class Store(QObject):
     presetsChanged = Signal()
     hw_effectsChanged = Signal()
     uptimeChanged = Signal()
+    screenChanged = Signal()
+    screen_layoutChanged = Signal()
+    active_profileChanged = Signal()
+    kb_layoutsChanged = Signal()
 
     devices = _key_prop("devices", devicesChanged)
     fans = _key_prop("fans", fansChanged)
@@ -89,9 +93,14 @@ class Store(QObject):
     presets = _key_prop("presets", presetsChanged)
     hw_effects = _key_prop("hw_effects", hw_effectsChanged)
     uptime = _key_prop("uptime", uptimeChanged)
+    screen = _key_prop("screen", screenChanged)
+    screen_layout = _key_prop("screen_layout", screen_layoutChanged)
+    active_profile = _key_prop("active_profile", active_profileChanged)
+    kb_layouts = _key_prop("kb_layouts", kb_layoutsChanged)
 
     KEYS = ("devices", "fans", "fan_live", "zones", "sensors", "config", "effects",
-            "effect_order", "presets", "hw_effects", "uptime")
+            "effect_order", "presets", "hw_effects", "uptime",
+            "screen", "screen_layout", "active_profile", "kb_layouts")
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)   # a parent keeps QML's GC from claiming it

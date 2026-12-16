@@ -262,6 +262,71 @@ EN: dict[str, str] = {
     "Bildbereich": "Screen area",
     "Rand rundum": "Edges all around",
     "Ganzes Bild": "Whole picture",
+    "Eigene Anordnung": "Own layout",
+    "Zurücksetzen": "Reset",
+    "Anordnung bearbeiten …": "Edit layout …",
+    "%1 Zonen mit eigener Anordnung": "%1 zones with their own layout",
+    "← Beleuchtung": "← Lighting",
+    "Bildschirm-Anordnung": "Screen layout",
+    "Wo auf dem Bildschirm jeder Lüfter und Strip seine Farbe abnimmt": "Where on the screen each fan and strip takes its colour from",
+    "Keine Zone nutzt gerade den Bildschirm-Effekt mit eigener Anordnung. Unter Beleuchtung den Effekt „Bildschirm“ und „Eigene Anordnung“ wählen.":
+        "No zone uses the screen effect with its own layout right now. Under Lighting, pick the “Screen” effect and “Own layout”.",
+    "Lüfter, Strips und Tastatur dorthin ziehen, wo sie die Farbe abnehmen sollen. Mausrad ändert die Größe, Shift+Mausrad dreht einen Lüfter (weißer Ring = LED 1). Strips an den Enden ziehen, Rechtsklick dreht die Richtung (Quadrat = LED 1). Die Tastatur an den Ecken frei in Breite und Höhe ziehen, Rechtsklick stellt die echten Proportionen wieder her.":
+        "Drag fans, strips and the keyboard to the spot whose colour they should take. The wheel resizes, Shift+wheel turns a fan (white ring = LED 1). Drag strips by their ends, right-click flips the direction (square = LED 1). Stretch the keyboard freely by its corners, right-click brings back its real proportions.",
+    # keyboard wizard
+    "Tastatur einrichten …": "Set up keyboard …",
+    "Tastatur einrichten": "Keyboard setup",
+    "Ordnet die LEDs wie die echten Tasten an, für Bildschirm-Effekt und Farbverläufe.":
+        "Arranges the LEDs like the real keys, for the screen effect and gradients.",
+    "LED %1": "LED %1",
+    "← Zurück": "← Back",
+    "Keine Tastatur gefunden. Tastaturen kommen über OpenRGB, das muss unter Einstellungen eingeschaltet sein.":
+        "No keyboard found. Keyboards come through OpenRGB, which has to be switched on under Settings.",
+    "1  Layout": "1  Layout",
+    "2  Prüfen und korrigieren": "2  Check and correct",
+    "3  Fertig": "3  Done",
+    "Welches Layout hat deine Tastatur?": "Which layout does your keyboard have?",
+    "Stimmt jede Taste?": "Is every key right?",
+    "NeoRGB ordnet die LEDs anhand ihrer Tastennamen an. ISO hat die hohe Enter-Taste und die <>-Taste neben Shift.":
+        "NeoRGB arranges the LEDs by their key names. ISO has the tall Enter key and an extra key next to left Shift.",
+    "Klick auf eine Taste: genau diese LED leuchtet weiß auf der echten Tastatur. Leuchtet eine andere, die Taste an die richtige Stelle ziehen.":
+        "Click a key: exactly that LED lights up white on the real keyboard. If a different one lights up, drag the key to the right spot.",
+    "Die Tastatur erscheint jetzt Taste für Taste in der Bildschirm-Anordnung und in allen Effekten.":
+        "The keyboard now shows up key by key in the screen layout and in all effects.",
+    "%1 von %2 LEDs haben einen Platz.": "%1 of %2 LEDs have a spot.",
+    "Lauflicht stoppen": "Stop running light",
+    "Lauflicht starten": "Start running light",
+    "LED hat keine Taste": "LED has no key",
+    "Breiter": "Wider",
+    "Schmaler": "Narrower",
+    "Alles zurücksetzen": "Reset everything",
+    "Das Lauflicht geht alle Tasten Zeile für Zeile durch. Weicht die Tastatur ab, dort anhalten und die Taste anklicken.":
+        "The running light goes through every key row by row. Where the keyboard differs, stop and click the key.",
+    "Ausgewählt: %1 (LED %2). Leuchtet auf der Tastatur eine andere Taste, diese hier an deren Stelle ziehen.":
+        "Selected: %1 (LED %2). If a different key lights up on the keyboard, drag this one to that key's spot.",
+    "%1 (LED %2) leuchtet jetzt auf der Tastatur. Klick in der Zeichnung auf die Stelle, wo sie sitzt.":
+        "%1 (LED %2) is lit on the keyboard now. Click the spot in the drawing where it sits.",
+    "LEDs ohne Platz (%1)": "LEDs without a spot (%1)",
+    "Auch LEDs ohne Namen zeigen (meist gibt es sie gar nicht)": "Also show LEDs without a name (usually they don't exist)",
+    "Weiter": "Next",
+    "Zur Bildschirm-Anordnung": "To the screen layout",
+    "ISO (Deutsch)": "ISO (German)",
+    "ANSI (US)": "ANSI (US)",
+    "Raster von OpenRGB": "OpenRGB grid",
+    "unbekanntes Layout": "unknown layout",
+    # WLED segments
+    "Segmente": "Segments",
+    "Teilt den Strip nach LED-Adresse in Abschnitte, z. B. einen pro Monitorkante. Jeder Abschnitt lässt sich in der Bildschirm-Anordnung einzeln platzieren. Die erste LED hat die Adresse 0.":
+        "Splits the strip into sections by LED address, e.g. one per monitor edge. Each section can be placed on its own in the screen layout. The first LED has address 0.",
+    "Erste LED jedes Segments": "First LED of each segment",
+    "Segmente aus WLED verwenden": "Use the segments from WLED",
+    "%1: LED %2–%3": "%1: LED %2–%3",
+    "Klick auf ein Segment lässt es 4 s weiß leuchten.": "Click a segment to light it white for 4 s.",
+    "Eigene Aufteilung, in NeoRGB gespeichert. Sie bleibt auch erhalten, wenn WLED neu startet.":
+        "Own split, stored in NeoRGB. It stays when WLED restarts.",
+    "Diese Segmente kommen aus WLED. Sind sie dort nicht gespeichert, sind sie nach einem WLED-Neustart weg. „Übernehmen“ speichert sie in NeoRGB.":
+        "These segments come from WLED. If they are not saved there, they are gone after a WLED restart. “Apply” stores them in NeoRGB.",
+    "Noch keine Aufteilung. Startadressen eintragen und „Übernehmen“ klicken.": "No split yet. Enter the start addresses and click “Apply”.",
     "Farbverstärkung": "Colour boost",
     "Bildschirmaufnahme: %1": "Screen capture: %1",
     "Bildschirm wird aufgenommen.": "Capturing the screen.",
@@ -272,6 +337,7 @@ EN: dict[str, str] = {
     "Wiederholungen": "Repeats",
     "Schweif": "Tail",
     "Dichte": "Density",
+    "Breite": "Width",
     "Hintergrund": "Background",
     "Kalt bis": "Cold up to",
     "Heiß ab": "Hot from",
@@ -300,6 +366,28 @@ EN: dict[str, str] = {
     "OpenRGB-Server selbst starten (ohne Corsair-Hubs)": "Start our own OpenRGB server (without the Corsair hubs)",
     "Änderungen hier greifen nach einem Neustart des Dienstes.": "Changes here take effect after a service restart.",
     "Bilder pro Sekunde": "Frames per second",
+    "Home Assistant: Raumlicht blitzt mit": "Home Assistant: room lights flash along",
+    "Wird der Bildschirm kurz sehr hell (Strobo, Lichtstrahlen in Rave-Videos), schaltet NeoRGB diese Lichter mit. "
+    "Danach bekommen sie ihren alten Zustand zurück.":
+        "When the screen gets very bright for a moment (strobes, light beams in rave videos), NeoRGB switches these "
+        "lights along. Afterwards they get their old state back.",
+    "Raumlicht blitzt mit dem Bildschirm": "Room lights flash with the screen",
+    "Adresse": "Address",
+    "Token": "Token",
+    "gespeichert, zum Ändern neu eintragen": "saved, enter a new one to change it",
+    "Langlebiges Zugriffstoken (Profil → Sicherheit)": "Long-lived access token (Profile → Security)",
+    "Lichter": "Lights",
+    "Schwelle": "Threshold",
+    "Blitze pro Sekunde höchstens": "Flashes per second at most",
+    "Speichern": "Save",
+    "Verbindung testen": "Test connection",
+    "Verbunden": "Connected",
+    "%1 gibt es nicht": "There is no %1",
+    "Bild %1 % · Licht %2 · %3 Blitze": "Picture %1 % · light %2 · %3 flashes",
+    "an": "on",
+    "Blitzt nur bei kurzen Spitzen über die Schwelle. Lange helle Stellen lassen das Licht aus.":
+        "Flashes only on short peaks above the threshold. Long bright passages leave the light off.",
+    "Home Assistant lehnt den Token ab": "Home Assistant rejects the token",
     "Dienst": "Service",
     "neorgbd läuft im Hintergrund und regelt auch ohne dieses Fenster.":
         "neorgbd runs in the background and keeps working without this window.",
@@ -352,6 +440,9 @@ PATTERNS: list[tuple[re.Pattern, str]] = [(re.compile(p), t) for p, t in (
     (r"WLED unter (.+) nicht erreichbar \((.*)\)", "WLED at {0} not reachable ({1})"),
     (r"(.+) ist kein WLED-Gerät", "{0} is not a WLED device"),
     (r"(.+) ist schon eingetragen", "{0} is already added"),
+    (r"(.+) gibt es nicht", "There is no {0}"),
+    (r"Home Assistant antwortet (\d+)", "Home Assistant answers {0}"),
+    (r"(.+) nicht gefunden", "{0} not found"),
 )]
 
 

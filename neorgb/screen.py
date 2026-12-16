@@ -31,14 +31,17 @@ class ScreenCapture:
         self.stop_evt = threading.Event()
         self.last_use = 0.0
         self._bus = None
+        self.start_lock = threading.Lock()
 
     # ---- used by the render loop
     def frame(self) -> bytes | None:
         """Latest W*H*3 RGB thumbnail, or None.  Starts capture on first use."""
         self.last_use = time.monotonic()
         if self.thread is None or not self.thread.is_alive():
-            if not self.error or time.monotonic() - self._stamp > 30:
-                self._start()
+            with self.start_lock:
+                if (self.thread is None or not self.thread.is_alive()) and \
+                        (not self.error or time.monotonic() - self._stamp > 30):
+                    self._start()
         with self.lock:
             return self._frame
 

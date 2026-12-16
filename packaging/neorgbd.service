@@ -5,12 +5,16 @@ After=graphical-session.target
 
 [Service]
 Type=simple
+# Give udev time to apply device permissions after boot; started too
+# early, OpenRGB scans while hidraw/i2c are still root-only and finds nothing.
+ExecStartPre=/bin/sleep 10
 ExecStart=@BIN@/neorgbd
 Environment=PYTHONUNBUFFERED=1
 Restart=on-failure
 RestartSec=3
 # On stop the daemon hands the AIO back to its stored hardware curves.
 TimeoutStopSec=15
+TimeoutStartSec=30
 
 [Install]
 WantedBy=default.target
